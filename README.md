@@ -26,7 +26,7 @@ That question stuck with me. I started researching ARINC protocols, how aircraft
 
 Much of what I found was highly theoretical or spread across different papers, standards, and technical resources. I wanted to build something that could bring some of those concepts together in an interactive simulation.
 
-So I built one. I wanted to understand: How might a simulated flight system behave under a cyberattack? What does a cryptographic security layer look like when it is running inside a simulation? How can telemetry be analyzed after an incident? This project was my way of exploring those questions hands-on instead of only reading about them.
+So I built one. I wanted to understand: How might a simulated flight system behave under a cyberattack? What does a cryptographic security layer look like when it is running inside a simulation? How can telemetry be analyzed after an incident? This project was my way of exploring those questions hands on instead of only reading about them.
 
 **Important:** This project is an educational simulation. It is not an aviation-certified flight-control system, avionics system, operational QKD system, or validated model of real-world aircraft cybersecurity. The flight dynamics, attack scenario, security response, and satellite link are simulated for experimentation and learning.
 
