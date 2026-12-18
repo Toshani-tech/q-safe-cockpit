@@ -14,7 +14,7 @@ So I built a simulation. You run a flight mission as the pilot, and during the m
 * **What the attack looks like** — simulated display alerts, a spoofed telemetry message, and changing UI security states
 * **ML-KEM-768 in a security demo** — a lattice-based, post-quantum key-encapsulation mechanism
 * **Post-engagement review** — an audit interface that summarizes recorded simulation telemetry
-* **Flight-log integrity support** — CSV exports include a SHA-256 digest for later checking; the app does not re-verify edited or imported files
+* **Flight-log integrity support** — CSV exports include a SHA-256 digest for later checking; (the app does not re-verify edited or imported files)
 
 ---
 

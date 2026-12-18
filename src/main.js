@@ -704,12 +704,12 @@ if (downloadFdrBtn) {
         const hashArray = Array.from(new Uint8Array(hashBuffer));
         const integrityHash = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
 
-        csvData += `\n// --- SECURE AVIONICS DATA RECORDER LOG ---\n`;
-        csvData += `// SIGNATURE_TYPE: NIST-SHA256\n`;
+        csvData += `\n// --- AVIONICS DATA RECORDER EXPORT ---\n`;
+        csvData += `// HASH_ALGORITHM: SHA-256\n`;
         csvData += `// SOURCE_ID: ${flightID}\n`;
-        csvData += `// INTEGRITY_HASH: ${integrityHash}\n`;
+        csvData += `// SHA256_DIGEST: ${integrityHash}\n`;
         csvData += `// EXPORT_TIMESTAMP: ${new Date().toISOString()}\n`;
-        csvData += `// STATUS: SEALED_BY_KERNEL\n`;
+        csvData += `// STATUS: DIGEST_INCLUDED\n`;
         csvData += `// ----------------------------------------`;
 
         try {
@@ -717,13 +717,13 @@ if (downloadFdrBtn) {
             const url = URL.createObjectURL(blob);
             const link = document.createElement("a");
             link.href = url;
-            link.download = `FDR_${flightID}_SECURE.csv`;
+            link.download = `FDR_${flightID}_SHA256.csv`;
             document.body.appendChild(link);
             link.click();
             document.body.removeChild(link);
             URL.revokeObjectURL(url);
             
-            logTerminalMessage("FDR EXTRACTION: SHA-256 SEAL VERIFIED", "#00FF41", "0xSIG_OK");
+            logTerminalMessage("FDR EXPORT: SHA-256 DIGEST INCLUDED", "#00FF41", "0xHASH_OK");
         } catch (err) {
             logTerminalMessage(`EXPORT FAILED: ${err.message}`, "#FF3B3B", "0xFS_ERR");
         }
