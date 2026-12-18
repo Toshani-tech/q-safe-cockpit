@@ -17,11 +17,7 @@ let canvasH = 0;
 let dpr = 1; 
 let latestSentTime = 0; 
 let physicsLoopActive = false;
-let wasmExports = null;
 let securityEngine = null; // Our atomic bridge
-
-const FRACTIONAL_BITS = 16;
-const FIXED_SCALE = 65536; 
 
 let isMitMAttackActive = false;
 
@@ -37,14 +33,6 @@ let state = {
     vviStatus: 'NORMAL',
     vviDirection: 'LEVEL'
 };
-
-function toFixed32(floatValue) {
-    return Math.round(floatValue * FIXED_SCALE) | 0;
-}
-
-function toFloat32(fixed32Value) {
-    return fixed32Value / FIXED_SCALE;
-}
 
 function getPhaseCode(phaseString) {
     switch (phaseString) {
@@ -104,21 +92,8 @@ function applyBERCorruption(uint32Array, phaseString, speedValue) {
     return derivedBER;
 }
 
-const wasmPromise = init().then(instance => {
-    wasmExports = instance;
+const wasmPromise = init().then(() => {
     securityEngine = new SecurityEngine(); // Initialize  atomic bridge
-    
-    try {
-        if (wasmExports && typeof wasmExports.set_initial_state === 'function') {
-            wasmExports.set_initial_state(0, 0);
-        } else if (instance && typeof instance.set_initial_state === 'function') {
-            wasmExports = instance;
-            instance.set_initial_state(0, 0);
-        }
-    } catch (e) {
-        console.warn(">> WASM Export Warning (set_initial_state skipped):", e);
-    }
-    
     console.log("AVIONICS_KERNEL: NIST-PQC ML-KEM & FIXED-POINT COMPLIANCE ACTIVE");
 }).catch(err => {
     console.error("SYSTEM_FAULT: WASM Kernel Failure on Worker Startup", err);
@@ -216,41 +191,23 @@ function runMasterLoop() {
 
 function updatePhysics(dt, elapsed) {
     try {
-        if (wasmExports && wasmExports.step_physics_fp) {
-            const dtFixed = toFixed32(dt);
-            
-            wasmExports.step_physics_fp(dtFixed);
-            
-           
-            const dynamics = calculateFlightDynamics(state, dt, elapsed);
-            if (dynamics) {
-                state.altitude = dynamics.altitude;
-                state.airspeed = dynamics.airspeed;
-                state.missionPhase = dynamics.missionPhase;
-                state.vviStatus = dynamics.vviStatus;
-                state.vviDirection = dynamics.vviDirection;
-                state.verticalVelocity = (state.verticalVelocity * 0.90) + (dynamics.verticalVelocity * 0.10);
-            }
-            
-            
-            if (securityEngine) {
-                securityEngine.update_telemetry(
-                    Math.max(0, Math.round(state.altitude)),          
-                    Math.max(0, Math.round(state.airspeed)),           
-                    Math.round(state.verticalVelocity) >>> 0,         
-                    1                                                  
-                );
-            }
-        } else {
-            const result = calculateFlightDynamics(state, dt, elapsed);
-            if (result) {
-                state.altitude = result.altitude; 
-                state.airspeed = result.airspeed;
-                state.missionPhase = result.missionPhase;
-                state.vviStatus = result.vviStatus;
-                state.vviDirection = result.vviDirection;
-                state.verticalVelocity = (state.verticalVelocity * 0.90) + (result.verticalVelocity * 0.10); 
-            }
+        const dynamics = calculateFlightDynamics(state, dt, elapsed);
+        if (dynamics) {
+            state.altitude = dynamics.altitude;
+            state.airspeed = dynamics.airspeed;
+            state.missionPhase = dynamics.missionPhase;
+            state.vviStatus = dynamics.vviStatus;
+            state.vviDirection = dynamics.vviDirection;
+            state.verticalVelocity = (state.verticalVelocity * 0.90) + (dynamics.verticalVelocity * 0.10);
+        }
+
+        if (securityEngine) {
+            securityEngine.update_telemetry(
+                Math.max(0, Math.round(state.altitude)),
+                Math.max(0, Math.round(state.airspeed)),
+                Math.round(state.verticalVelocity) >>> 0,
+                1
+            );
         }
     } catch (err) {
         console.error("PHYSICS_CORE_EXCEPTION", err);

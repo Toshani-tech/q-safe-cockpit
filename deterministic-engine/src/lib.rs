@@ -164,34 +164,94 @@ pub fn step_physics_fp(dt_fixed: Fixed32) -> Fixed32 {
 
 
 #[wasm_bindgen]
-pub fn rk4_step(current_alt: f64, v_ias: f64, pitch_deg: f64, dt: f64) -> Vec<f64> {
-    let pitch_rad = pitch_deg.to_radians();
-    
-    // Derivative functions 
-    let v_fps = v_ias * 1.68781;
-    let rate_of_climb = v_fps * pitch_rad.sin(); 
+pub fn rk4_step(
+    current_alt: f64,
+    v_ias: f64,
+    pitch_deg: f64,
+    target_pitch_deg: f64,
+    thrust: f64,
+    dt: f64,
+) -> Vec<f64> {
+    fn derivatives(
+        altitude: f64,
+        airspeed: f64,
+        pitch_deg: f64,
+        target_pitch_deg: f64,
+        thrust: f64,
+    ) -> (f64, f64, f64) {
+        let rho = 1.225 * (-altitude / 8500.0).exp();
+        let pitch_rad = pitch_deg.to_radians();
+        let rate_of_climb = airspeed * 1.68781 * pitch_rad.sin();
+        let dynamic_pressure = 0.5 * rho * airspeed.powi(2);
+        let acceleration = (thrust - (dynamic_pressure * 0.038 + pitch_deg.abs() * 5.2)) / 150.0;
+        let pitch_rate = (target_pitch_deg - pitch_deg).clamp(-8.0, 8.0);
+        (rate_of_climb, acceleration, pitch_rate)
+    }
 
-    // TRUE RK4 INTEGRATION 
-    let k1 = rate_of_climb;
-    let k2 = rate_of_climb; 
-    let k3 = rate_of_climb; 
-    let k4 = rate_of_climb; 
+    let (k1_alt, k1_speed, k1_pitch) =
+        derivatives(current_alt, v_ias, pitch_deg, target_pitch_deg, thrust);
+    let (k2_alt, k2_speed, k2_pitch) = derivatives(
+        current_alt + k1_alt * dt * 0.5,
+        v_ias + k1_speed * dt * 0.5,
+        pitch_deg + k1_pitch * dt * 0.5,
+        target_pitch_deg,
+        thrust,
+    );
+    let (k3_alt, k3_speed, k3_pitch) = derivatives(
+        current_alt + k2_alt * dt * 0.5,
+        v_ias + k2_speed * dt * 0.5,
+        pitch_deg + k2_pitch * dt * 0.5,
+        target_pitch_deg,
+        thrust,
+    );
+    let (k4_alt, k4_speed, k4_pitch) = derivatives(
+        current_alt + k3_alt * dt,
+        v_ias + k3_speed * dt,
+        pitch_deg + k3_pitch * dt,
+        target_pitch_deg,
+        thrust,
+    );
 
-    // Weighted RK4 sum
-    let alt_change = (dt / 6.0) * (k1 + (2.0 * k2) + (2.0 * k3) + k4);
-    let new_alt_raw = current_alt + alt_change;
+    let new_alt_raw = current_alt + (dt / 6.0) * (k1_alt + 2.0 * k2_alt + 2.0 * k3_alt + k4_alt);
+    let new_speed_raw =
+        v_ias + (dt / 6.0) * (k1_speed + 2.0 * k2_speed + 2.0 * k3_speed + k4_speed);
+    let new_pitch_raw =
+        pitch_deg + (dt / 6.0) * (k1_pitch + 2.0 * k2_pitch + 2.0 * k3_pitch + k4_pitch);
+    let (vvi_fps_raw, _, _) = derivatives(
+        new_alt_raw,
+        new_speed_raw,
+        new_pitch_raw,
+        target_pitch_deg,
+        thrust,
+    );
 
-    // Convert through Fixed point for deterministic precision
+    // Keep the existing fixed-point output precision at the WASM boundary.
     let new_alt_fp = float_to_fp(new_alt_raw.max(0.0));
-    let v_ias_fp = float_to_fp(v_ias);
-    let vvi_fps_fp = float_to_fp(rate_of_climb);
+    let v_ias_fp = float_to_fp(new_speed_raw);
+    let vvi_fps_fp = float_to_fp(vvi_fps_raw);
 
     let new_alt = fp_to_float(new_alt_fp);
     let v_ias_out = fp_to_float(v_ias_fp);
     let vvi_fps_out = fp_to_float(vvi_fps_fp);
-    
-    // Conversions
     let vvi_fpm = vvi_fps_out * 60.0;
 
-    vec![new_alt, v_ias_out, vvi_fps_out, vvi_fpm]
+    vec![new_alt, v_ias_out, vvi_fps_out, vvi_fpm, new_pitch_raw]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::rk4_step;
+
+    #[test]
+    fn rk4_step_tracks_many_small_steps() {
+        let mut reference = vec![1200.0, 160.0, 0.0, 0.0, 0.0];
+        for _ in 0..40 {
+            reference = rk4_step(reference[0], reference[1], reference[4], 8.0, 1100.0, 0.01);
+        }
+
+        let single_step = rk4_step(1200.0, 160.0, 0.0, 8.0, 1100.0, 0.4);
+        assert!((single_step[0] - reference[0]).abs() < 0.01);
+        assert!((single_step[1] - reference[1]).abs() < 0.001);
+        assert!((single_step[4] - reference[4]).abs() < 0.001);
+    }
 }

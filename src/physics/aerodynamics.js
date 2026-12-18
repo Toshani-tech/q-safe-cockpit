@@ -61,7 +61,6 @@ export function calculateFlightDynamics(state, deltaTime, elapsed) {
         };
     }
 
-    const rho = 1.225 * Math.exp(-alt / 8500); 
     let targetPitch = 0; 
     let thrust = 0;
 
@@ -97,20 +96,10 @@ export function calculateFlightDynamics(state, deltaTime, elapsed) {
     }
 
     
-    const maxDelta = 8.0 * dt; 
-    actualPitch += Math.max(-maxDelta, Math.min(maxDelta, targetPitch - actualPitch));
-
-    const mass = 150; 
-    let q = 0.5 * rho * Math.pow(v_ias, 2); 
-    
-    let accel_t = (thrust - ((q * 0.038) + (Math.abs(actualPitch) * 5.2))) / mass;
-    let v_mid = v_ias + (accel_t * (dt * 0.5));
-    
-    // Call Rust WASM Fixed point Engine
-    const rustResult = rk4_step(alt, v_mid, actualPitch, dt);
+    const rustResult = rk4_step(alt, v_ias, actualPitch, targetPitch, thrust, dt);
     
     // Telemetry Guard 
-    if (!rustResult || isNaN(rustResult[0])) {
+    if (!rustResult || isNaN(rustResult[0]) || isNaN(rustResult[4])) {
         return { 
             ...state, 
             missionPhase: phase,
@@ -121,10 +110,9 @@ export function calculateFlightDynamics(state, deltaTime, elapsed) {
     }
 
     let newAlt = rustResult[0];
+    let newVel = rustResult[1];
     let vvi_fpm = rustResult[3]; 
-    
-    let accel_next = (thrust - ((0.5 * rho * Math.pow(Math.max(0, v_mid), 2) * 0.038) + (Math.abs(actualPitch) * 5.2))) / mass;
-    let newVel = v_mid + (accel_next * (dt * 0.5));
+    actualPitch = rustResult[4];
     
     if (newAlt <= 10.0 && phase === 'FINAL_APPROACH' && elapsed > 88.0) {
         newAlt = 0;

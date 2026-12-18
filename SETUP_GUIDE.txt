@@ -6,7 +6,7 @@ This text file outlines the local execution steps for the Quantum-Safe-Cockpit S
 1. SYSTEM REQUIREMENTS
 ----------------------
 - Operating System: Windows 10/11 (with WSL2 Recommended for Linux-native compilation)
-- Build Tools: Rust/Cargo (latest stable), Python 3.10+
+- Build Tools: Rust/Cargo (latest stable), wasm-pack, Python 3.10+
 - Browser: Modern Web Browser (Chrome/Edge/Firefox)
 
 
@@ -14,8 +14,8 @@ This text file outlines the local execution steps for the Quantum-Safe-Cockpit S
 -------------------------------------
 The  simulation uses a deterministic engine written in Rust.
 1. Navigate to: /deterministic-engine
-2. Execute the native build:
-   $ cargo build --target wasm32-unknown-unknown --release
+2. Generate the WebAssembly binary and JavaScript bindings used by the browser:
+   $ wasm-pack build --target web --out-dir pkg
 
 
 3. FORENSIC AUDITOR (C++ BACKEND)

@@ -1,6 +1,6 @@
 # Quantum-Safe-Cockpit: A Post-Quantum Cryptography Flight Simulator
 
-**A military jet flight simulation I built to explore how post-quantum cryptography can be incorporated into a simulated avionics cybersecurity scenario.**
+**An educational, military-style jet flight simulation I built to explore post-quantum cryptography in a simulated avionics cybersecurity scenario.**
 
 Watch Video Demo [To be Attached]
 ---
@@ -9,12 +9,12 @@ Watch Video Demo [To be Attached]
 
 I started this project wondering: if planes can be hijacked, can they be *hacked*? What would actually happen if someone compromised a simulated avionics system during flight?
 
-So I built a simulation. You run a flight mission as the pilot, and during the mission, a simulated cyberattack occurs. The simulation shows:
+So I built a simulation. You run a flight mission as the pilot, and during the mission you can activate an interactive simulated cyberattack. The simulation shows:
 
-* **What the attack looks like** — glitching displays, corrupted telemetry, and changing security states
-* **How ML-KEM-768 is incorporated into the security layer** — a lattice-based, post-quantum key-encapsulation mechanism
-* **The forensic analysis afterward** — an audit interface that analyzes the simulated attack telemetry
-* **Flight-log integrity verification** — CSV flight logs accompanied by SHA-256 hashes that can be used to detect changes to the recorded data
+* **What the attack looks like** — simulated display alerts, a spoofed telemetry message, and changing UI security states
+* **ML-KEM-768 in a security demo** — a lattice-based, post-quantum key-encapsulation mechanism
+* **Post-engagement review** — an audit interface that summarizes recorded simulation telemetry
+* **Flight-log integrity support** — CSV exports include a SHA-256 digest for later checking; the app does not re-verify edited or imported files
 
 ---
 
@@ -37,20 +37,20 @@ So I built one. I wanted to understand: How might a simulated flight system beha
 ### **Window 1: The Flight Deck (Real-Time Simulation)**
 
 * **Live primary flight display (PFD)** showing altitude, airspeed, and vertical velocity
-* **Flight physics engine** using RK4 numerical integration, written in Rust
+* **Flight physics engine** using RK4 integration for altitude, airspeed, and pitch, written in Rust
 * **ARINC-429 telemetry simulation** using 32-bit word formatting inspired by the avionics communication standard
 * **Security lattice visualizer** — animated lattice points that change state during the simulated attack
 * **Quantum Key Distribution (QKD) link** to a simulated satellite — models metrics such as key rate and quantum bit error rate (QBER)
 * **Mission timeline** with multiple simulated flight phases
-* **Automatic simulated cyberattack** triggered during the engagement phase
-* **Flight data recorder (FDR)** — captures telemetry at regular intervals and exports it as CSV with SHA-256 integrity hashes
+* **Interactive simulated cyberattack** offered during the engagement phase; accepting the prompt injects a spoofed altitude into the outgoing telemetry stream
+* **Flight data recorder (FDR)** — captures telemetry at regular intervals and exports CSV with a SHA-256 digest
 
 ### **Window 2: Forensic Auditor (Post-Attack Analysis)**
 
-* **Python HTTP backend** that receives the live telemetry snapshot from the main flight deck via `/upload`
-* **C++ analysis engine** that computes telemetry statistics and evaluates the simulated security state
-* **Security verdict dashboard** showing the simulated result of the lattice security layer during the engagement phase
-* **Flight recorder stream** that renders recent attack-phase telemetry records and an integrity summary for review
+* **Python HTTP backend** that receives a batch of in-memory flight-recorder records from the main flight deck via `/upload`
+* **C++ analysis engine** that computes record count, peak latency, maximum altitude, and maximum airspeed
+* **Telemetry dashboard** that displays those metrics and a demo verdict based on whether records were received; it does not independently evaluate the lattice defense
+* **Flight recorder stream** that renders recent records from the received buffer for review
 
 ---
 
@@ -62,12 +62,12 @@ Browser (JavaScript)                     Backend (Python + C++)
 │  main.js (Flight Loop)      │         │  app.py (HTTP Server)  │
 │  ├─ UI Rendering            │────────→│  └─ JSON telemetry     │
 │  ├─ Physics Worker Thread   │         │                        │
-│  └─ Security State Manager  │         │  bridge.cpp + WASM     │
+│  └─ Security State Manager  │         │bridge.cpp(C API)      │
 │                             │         │  └─ C++ Analysis Engine│
 │  Rust/WASM                  │         │                        │
-│  ├─ ML-KEM-768 Crypto       │         │  auditor-engine.cpp    │
-│  ├─ Atomic Telemetry Buffer │         │  └─ Telemetry Analysis │
-│  └─ Memory Bridge           │         └────────────────────────┘
+│  ├─ ML-KEM-768 Demo         │         │  auditor-engine.cpp    │
+│  ├─ Per-instance atomics    │         │  └─ Summary Metrics    │
+│  └─ WASM memory view        │         └────────────────────────┘
 └─────────────────────────────┘
 ```
 
@@ -76,9 +76,9 @@ Browser (JavaScript)                     Backend (Python + C++)
 1. **Rust + WebAssembly for Physics & Crypto**
 
    * I wanted predictable numerical behavior in the core simulation
-   * Fixed-point math (`Fixed32`) to provide consistent numerical operations
-   * ML-KEM-768 because it is standardized by NIST and designed as a post-quantum key-encapsulation mechanism
-   * Atomic operations for synchronized access to shared state
+   * RK4 flight stages use `f64`; results are quantized through `Fixed32` conversion at the WASM boundary
+   * ML-KEM-768 encapsulation as a post-quantum cryptography demonstration; telemetry is not encrypted end-to-end
+   * `AtomicU32` telemetry storage within each WASM instance; worker-to-main telemetry uses message passing
 
 2. **Web Workers for Physics**
 
@@ -126,22 +126,22 @@ Development notes are documented in [docs/LOGBOOK.md](docs/LOGBOOK.md).
 
 ### **Core Simulation**
 
-* **Flight physics:** Implemented RK4 numerical integration and modeled atmospheric drag as part of the simulated flight dynamics. Used publicly available aircraft performance information as a reference while tuning the simulation.
-* **Real-time rendering:** Built canvas-based altitude and airspeed "tapes" inspired by modern flight displays, with smoothing to make the simulated instruments easier to read.
+* **Flight physics:** Uses RK4 numerical integration for altitude, airspeed, and pitch, with atmospheric drag modeled in the simplified flight dynamics. The model is not calibrated to a specific aircraft.
+* **Real-time rendering:** Built canvas-based altitude and airspeed "tapes" inspired by modern flight displays; vertical-speed readings are smoothed in the worker.
 * **Threading:** Separated physics computation from UI rendering using Web Workers so intensive calculations do not have to run on the main rendering thread.
 * **Data formatting:** Implemented ARINC-429-style bit packing to explore how structured avionics telemetry can be represented.
 
 ### **Security Layer**
 
 * **Post-quantum cryptography:** Studied the NIST FIPS 203 specification and CRYSTALS-Kyber research to understand lattice-based cryptography, Ring Learning With Errors (RLWE), and related mathematical concepts.
-* **Rust security code:** Used `AtomicU32` primitives for synchronized access to shared state between concurrent components.
+* **Rust telemetry store:** Uses `AtomicU32` fields within each WASM instance; the main thread and worker have separate instances.
 * **QKD satellite simulation:** Modeled concepts associated with quantum key distribution, including attenuation, quantum bit error rate (QBER), and signal transmittance. The satellite link is a simulation rather than an operational QKD system.
 
 ### **Forensic Analysis**
 
 * **Python-C++ bridge:** Used Python's C API to connect the Python server with compiled C++ telemetry-analysis code.
-* **Window 2 monitoring flow:** The auditor receives the simulated engagement-phase telemetry, calculates summary metrics, and displays recent recorder data without requiring a separate on-disk CSV import.
-* **Cryptographic verification:** Uses SHA-256 hashing to detect changes to recorded flight-log data. If the contents of a file change, its newly calculated digest will differ from the original recorded digest.
+* **Window 2 monitoring flow:** The auditor receives the in-memory recorder buffer, calculates basic summary metrics, and displays the most recent records without requiring a separate CSV import. The records contain simulated flight values and phase labels, not the spoofed ARINC word.
+* **Flight-log digest:** CSV export includes a SHA-256 digest of the CSV header and data rows. The app does not provide a later file-verification workflow.
 
 ---
 
@@ -159,15 +159,15 @@ quantum-safe-cockpit/
 │   ├── main.js                         # Mission coordinator & UI loop
 │   ├── physics/
 │   │   ├── physics-worker.js           # Background thread for flight dynamics
-│   │   ├── aerodynamics.js             # RK4 physics equations
+│   │   ├── aerodynamics.js             # Flight controls and RK4 integration call
 │   │   └── quantum-atmosphere.js       # Atmospheric attenuation modeling
 │   └── security/
 │       ├── lattice-engine.js           # Security visualization
 │       └── qkd-satellite-link.js       # QKD simulation metrics
-├── deterministic-engine/               # Rust/WASM cryptographic kernel
+├── deterministic-engine/               # Rust/WASM flight-physics and cryptography engine
 │   ├── Cargo.toml
 │   └── src/
-│       ├── lib.rs                      # SecurityEngine & telemetry buffer
+│       ├── lib.rs                      # RK4 flight model, SecurityEngine & telemetry store
 │       └── crypto.rs                   # ML-KEM-768 implementation
 ├── forensic-auditor/                   # Post-attack analysis ("Window 2")
 │   ├── app.py                          # Python HTTP server
