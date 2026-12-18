@@ -2,3 +2,5 @@
 **/deterministic-engine/pkg/
 **/.target/
 **/.pkg/
+/forensic-auditor/build-windows/
+/forensic-auditor/auditor_cpp.pyd
